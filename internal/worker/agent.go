@@ -1,33 +1,17 @@
 package worker
 
 import (
-    "log"
-    "time"
+	"log"
+	"time"
 )
 
+// RunAgent runs a minimal worker loop that logs a heartbeat periodically.
 func RunAgent() {
-    log.Println("worker: register with master (stub)")
+	log.Println("worker: register with master (stub)")
 
-    // heartbeat loop (stub)
-    for {
-        log.Println("worker: heartbeat")
-        time.Sleep(5 * time.Second)
-    }
-}
-package worker
-package worker
-
-import (
-    "log"
-    "time"
-)
-
-func RunAgent() {
-    log.Println("worker: register with master (stub)")
-
-    // heartbeat loop (stub)
-    for {
-        log.Println("worker: heartbeat")
-        time.Sleep(5 * time.Second)
-    }
+	// heartbeat loop (stub)
+	for {
+		log.Println("worker: heartbeat")
+		time.Sleep(5 * time.Second)
+	}
 }
