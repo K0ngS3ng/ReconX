@@ -2,36 +2,49 @@ pipeline {
   agent any
   environment {
     GO111MODULE = 'on'
+    GOROOT = "${HOME}/.local/go"
+    GOPATH = "${HOME}/go"
+    PATH = "${GOPATH}/bin:${GOROOT}/bin:${PATH}"
   }
   stages {
     stage('Checkout') {
       steps { checkout scm }
     }
-      stage('Go: Setup') {
-        steps {
-          sh '''
-          echo "Checking Go installation..."
 
-          if command -v go >/dev/null 2>&1; then
-            echo "Go is already installed: $(go version)"
-          else
-            echo "Go not found. Installing Go into $HOME/.local/go (no sudo)..."
-            mkdir -p "$HOME/.local"
-            if command -v curl >/dev/null 2>&1; then
-              curl -fsSL https://go.dev/dl/go1.23.2.linux-amd64.tar.gz -o /tmp/go1.23.2.linux-amd64.tar.gz
-            else
-              wget -q -O /tmp/go1.23.2.linux-amd64.tar.gz https://go.dev/dl/go1.23.2.linux-amd64.tar.gz
-            fi
-            tar -C "$HOME/.local" -xzf /tmp/go1.23.2.linux-amd64.tar.gz
+    stage('Go: Setup') {
+      steps {
+        sh '''
+        echo "Checking Golang installation..."
 
-            # Add Go to PATH for future steps
-            export PATH=$PATH:$HOME/.local/go/bin
+        if command -v go >/dev/null 2>&1; then
+            echo "Go already installed: $(go version)"
+        else
+            echo "Installing Golang (latest)..."
 
-            echo "Go installed: $($HOME/.local/go/bin/go version)"
-          fi
-          '''
-        }
+            GO_VERSION=1.23.3
+            INSTALL_DIR=$HOME/.local
+            mkdir -p $INSTALL_DIR
+
+            wget -q https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz -O /tmp/go.tar.gz
+
+            # Extract into ~/.local without sudo
+            tar -C $INSTALL_DIR -xzf /tmp/go.tar.gz
+
+            # Set environment variables for Jenkins pipeline
+            export GOROOT=$INSTALL_DIR/go
+            export GOPATH=$HOME/go
+            export PATH=$GOPATH/bin:$GOROOT/bin:$PATH
+
+            echo "export GOROOT=$INSTALL_DIR/go" >> ~/.bash_profile
+            echo "export GOPATH=$HOME/go" >> ~/.bash_profile
+            echo "export PATH=$GOPATH/bin:$GOROOT/bin:$PATH" >> ~/.bash_profile
+
+            echo "Go installed: $($INSTALL_DIR/go/bin/go version)"
+        fi
+        '''
       }
+    }
+
     stage('Go: Tidy & Build') {
       steps {
         sh 'go version'
@@ -39,23 +52,20 @@ pipeline {
         sh 'go build ./...'
       }
     }
+
     stage('Go: Test') {
       steps {
         sh 'go test ./...'
       }
     }
+
     stage('Dashboard: Build') {
       steps {
         dir('dashboard/frontend') {
-          sh 'if [ -f package-lock.json ] || [ -f yarn.lock ]; then true; fi'
-          sh 'npm ci || npm install'
-          sh 'npm run build || true'
+          // Use npm ci for reproducible installs
+          sh 'npm ci'
+          sh 'npm run build'
         }
-      }
-    }
-    stage('Archive artifacts') {
-      steps {
-        archiveArtifacts artifacts: 'config/**, README.md', fingerprint: true
       }
     }
   }
