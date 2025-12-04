@@ -1,0 +1,11 @@
+#cloud-config
+package_update: true
+packages:
+  - curl
+  - git
+  - unzip
+
+runcmd:
+  - [ sh, -c, '/usr/bin/bash /root/worker_setup.sh' ]
+
+# TODO: add user-data to fetch and run the worker installer

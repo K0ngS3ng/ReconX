@@ -1,0 +1,2 @@
+redis_addr: "localhost:6379"
+do_api_token: "REPLACE_ME"
