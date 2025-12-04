@@ -7,6 +7,26 @@ pipeline {
     stage('Checkout') {
       steps { checkout scm }
     }
+      stage('Go: Setup') {
+        steps {
+          sh '''
+          echo "Checking Go installation..."
+
+          if command -v go >/dev/null 2>&1; then
+              echo "Go is already installed: $(go version)"
+          else
+              echo "Go not found. Installing Go..."
+              wget -q https://go.dev/dl/go1.23.2.linux-amd64.tar.gz
+              sudo tar -C /usr/local -xzf go1.23.2.linux-amd64.tar.gz
+
+              # Add Go to PATH for future steps
+              export PATH=$PATH:/usr/local/go/bin
+
+              echo "Go installed: $(/usr/local/go/bin/go version)"
+          fi
+          '''
+        }
+      }
     stage('Go: Tidy & Build') {
       steps {
         sh 'go version'
