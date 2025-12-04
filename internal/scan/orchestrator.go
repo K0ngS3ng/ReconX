@@ -1,15 +1,12 @@
 package scan
-package scan
-package scan
 
-// Orchestrator stub for managing distributed scan rounds.
-
+// Orchestrator is a minimal stub for the scan orchestrator.
 type Orchestrator struct{}
 
 func New() *Orchestrator { return &Orchestrator{} }
 
 func (o *Orchestrator) Start(domain string) error {
-    _ = domain
-    // TODO: implement orchestration using queue, fleet, and tools
-    return nil
+	_ = domain
+	// TODO: implement orchestration using queue, fleet, and tools
+	return nil
 }

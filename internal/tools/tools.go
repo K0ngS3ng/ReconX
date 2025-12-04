@@ -1,31 +1,23 @@
 package tools
 
-// Placeholder wrappers for external tools (alterx, goaltdns, gotator, massdns, puredns)
+import (
+	"os/exec"
+)
 
+// ToolResult contains the output of an external tool invocation.
 type ToolResult struct {
-    Stdout string
-    Stderr string
-    Err    error
+	Stdout string
+	Stderr string
+	Err    error
+}
+
+func runCmd(name string, args ...string) (*ToolResult, error) {
+	cmd := exec.Command(name, args...)
+	out, err := cmd.CombinedOutput()
+	res := &ToolResult{Stdout: string(out), Stderr: "", Err: err}
+	return res, err
 }
 
 func RunAlterX(args ...string) (*ToolResult, error) {
-    _ = args
-    // TODO: exec alterx binary
-    return &ToolResult{Stdout: "", Stderr: ""}, nil
-}
-package tools
-package tools
-
-// Placeholder wrappers for external tools (alterx, goaltdns, gotator, massdns, puredns)
-
-type ToolResult struct {
-    Stdout string
-    Stderr string
-    Err    error
-}
-
-func RunAlterX(args ...string) (*ToolResult, error) {
-    _ = args
-    // TODO: exec alterx binary
-    return &ToolResult{Stdout: "", Stderr: ""}, nil
+	return runCmd("alterx", args...)
 }
