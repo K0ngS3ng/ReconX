@@ -5,7 +5,7 @@ This repository is a scaffold for a distributed subdomain enumeration engine usi
 Quick start (development):
 
 1. Build Go services:
-
+X
 ```bash
 cd /Users/deepaksharma/ReconX
 go build ./...
