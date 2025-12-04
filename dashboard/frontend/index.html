@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ReconX Dashboard</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Arial, sans-serif; margin: 2rem; }
+      #log { white-space: pre-wrap; background:#f7f7f7; padding:1rem; border-radius:6px; }
+    </style>
+  </head>
+  <body>
+    <h1>ReconX Dashboard (Go)</h1>
+    <div id="status">Connecting to live updates...</div>
+    <div id="log"></div>
+
+    <script>
+      const log = document.getElementById('log');
+      const status = document.getElementById('status');
+      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+      ws.onopen = () => { status.textContent = 'Live updates connected'; };
+      ws.onmessage = (ev) => { log.textContent += ev.data + '\n'; };
+      ws.onclose = () => { status.textContent = 'Disconnected'; };
+      ws.onerror = (e) => { status.textContent = 'WebSocket error'; };
+    </script>
+  </body>
+</html>
