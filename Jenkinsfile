@@ -13,16 +13,21 @@ pipeline {
           echo "Checking Go installation..."
 
           if command -v go >/dev/null 2>&1; then
-              echo "Go is already installed: $(go version)"
+            echo "Go is already installed: $(go version)"
           else
-              echo "Go not found. Installing Go..."
-              wget -q https://go.dev/dl/go1.23.2.linux-amd64.tar.gz
-              sudo tar -C /usr/local -xzf go1.23.2.linux-amd64.tar.gz
+            echo "Go not found. Installing Go into $HOME/.local/go (no sudo)..."
+            mkdir -p "$HOME/.local"
+            if command -v curl >/dev/null 2>&1; then
+              curl -fsSL https://go.dev/dl/go1.23.2.linux-amd64.tar.gz -o /tmp/go1.23.2.linux-amd64.tar.gz
+            else
+              wget -q -O /tmp/go1.23.2.linux-amd64.tar.gz https://go.dev/dl/go1.23.2.linux-amd64.tar.gz
+            fi
+            tar -C "$HOME/.local" -xzf /tmp/go1.23.2.linux-amd64.tar.gz
 
-              # Add Go to PATH for future steps
-              export PATH=$PATH:/usr/local/go/bin
+            # Add Go to PATH for future steps
+            export PATH=$PATH:$HOME/.local/go/bin
 
-              echo "Go installed: $(/usr/local/go/bin/go version)"
+            echo "Go installed: $($HOME/.local/go/bin/go version)"
           fi
           '''
         }
