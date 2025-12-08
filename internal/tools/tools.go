@@ -21,3 +21,19 @@ func runCmd(name string, args ...string) (*ToolResult, error) {
 func RunAlterX(args ...string) (*ToolResult, error) {
 	return runCmd("alterx", args...)
 }
+
+func RunSubfinder(args ...string) (*ToolResult, error) {
+	return runCmd("subfinder", args...)
+}
+
+func RunPureDNS(args ...string) (*ToolResult, error) {
+	return runCmd("puredns", args...)
+}
+
+func RunMassDNS(args ...string) (*ToolResult, error) {
+	return runCmd("massdns", args...)
+}
+
+func RunGoaltDNS(args ...string) (*ToolResult, error) {
+	return runCmd("goaltdns", args...)
+}

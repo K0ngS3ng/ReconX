@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -168,7 +170,16 @@ func main() {
 				return fmt.Errorf("invalid DigitalOcean token or unable to reach API: %w", err)
 			}
 			sshKeyPath, _ := cmd.Flags().GetString("ssh-key")
-			ids, err := mgr.CreateWorkers(ctx, name, image, size, region, "", sshKeyPath, count, timeout)
+			cloudPath, _ := cmd.Flags().GetString("cloud-init")
+			userData := ""
+			if cloudPath != "" {
+				b, err := os.ReadFile(cloudPath)
+				if err != nil {
+					return fmt.Errorf("reading cloud-init file %s: %w", cloudPath, err)
+				}
+				userData = string(b)
+			}
+			ids, err := mgr.CreateWorkers(ctx, name, image, size, region, userData, sshKeyPath, count, timeout)
 			if err != nil {
 				return err
 			}
@@ -193,8 +204,9 @@ func main() {
 	fleetCreate.Flags().StringP("region", "r", "nyc3", "region slug")
 	fleetCreate.Flags().IntP("timeout", "t", 300, "timeout seconds to wait for droplets to become active")
 	fleetCreate.Flags().Bool("simulate", true, "simulate actions without calling DigitalOcean API")
-	fleetCreate.Flags().Bool("interactive", false, "prompt interactively for create options")
+	fleetCreate.Flags().Bool("interactive", true, "prompt interactively for create options (default true)")
 	fleetCreate.Flags().String("ssh-key", "", "path to public SSH key to add/use for droplets")
+	fleetCreate.Flags().String("cloud-init", "scripts/cloud_init.yaml", "path to cloud-init YAML to use for droplet user-data")
 	fleetCreate.Flags().String("token", "", "DigitalOcean API token (overrides DIGITALOCEAN_TOKEN env)")
 
 	fleetDestroy := &cobra.Command{
@@ -252,6 +264,154 @@ func main() {
 	fleetDestroy.Flags().String("token", "", "DigitalOcean API token (overrides DIGITALOCEAN_TOKEN env)")
 
 	fleetCmd.AddCommand(fleetCreate, fleetDestroy)
+
+	// ssh into managed droplet (reconctl)
+	fleetSsh := &cobra.Command{
+		Use:   "ssh [name]",
+		Short: "SSH into a managed droplet",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+			token, _ := cmd.Flags().GetString("token")
+			ipFlag, _ := cmd.Flags().GetString("ip")
+			keyPath, _ := cmd.Flags().GetString("key")
+			user, _ := cmd.Flags().GetString("user")
+			port, _ := cmd.Flags().GetInt("port")
+
+			var ip string
+			if ipFlag != "" {
+				ip = ipFlag
+			} else {
+				if token != "" {
+					client := godo.NewFromToken(token)
+					mgr := fleet.NewManager(client)
+					var err error
+					ip, err = mgr.InstanceIP(context.Background(), name)
+					if err != nil {
+						return fmt.Errorf("fetching IP for %s: %w", name, err)
+					}
+					if ip == "" {
+						return fmt.Errorf("no public IP found for %s", name)
+					}
+				} else {
+					mgr := fleet.NewManager(nil)
+					inst, err := mgr.ManagedInstances()
+					if err != nil {
+						return fmt.Errorf("reading managed state: %w", err)
+					}
+					if _, ok := inst[name]; ok {
+						return fmt.Errorf("no token provided; cannot resolve IP for %s. Provide --token or --ip", name)
+					}
+					return fmt.Errorf("%s not found in managed state", name)
+				}
+			}
+
+			if keyPath == "" {
+				keyPath = "~/.ssh/id_rsa"
+			}
+			if strings.HasPrefix(keyPath, "~/") {
+				if h, err := os.UserHomeDir(); err == nil {
+					keyPath = filepath.Join(h, strings.TrimPrefix(keyPath, "~/"))
+				}
+			}
+
+			sshArgs := []string{"-i", keyPath, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", fmt.Sprintf("%s@%s", user, ip), "-p", strconv.Itoa(port)}
+			sshCmd := exec.Command("ssh", sshArgs...)
+			sshCmd.Stdin = os.Stdin
+			sshCmd.Stdout = os.Stdout
+			sshCmd.Stderr = os.Stderr
+			return sshCmd.Run()
+		},
+	}
+	fleetSsh.Flags().String("token", "", "DigitalOcean API token (overrides DIGITALOCEAN_TOKEN env)")
+	fleetSsh.Flags().String("ip", "", "explicit IP address to SSH to (skip DO API lookup)")
+	fleetSsh.Flags().String("key", "", "path to private SSH key (default ~/.ssh/id_rsa)")
+	fleetSsh.Flags().String("user", "root", "username for SSH (default root)")
+	fleetSsh.Flags().Int("port", 22, "SSH port")
+	fleetCmd.AddCommand(fleetSsh)
+
+	fleetList := &cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List droplets managed by reconctl (state file)",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			token, _ := cmd.Flags().GetString("token")
+			simulate, _ := cmd.Flags().GetBool("simulate")
+			destroy, _ := cmd.Flags().GetBool("destroy")
+			force, _ := cmd.Flags().GetBool("force")
+
+			if token == "" {
+				token = os.Getenv("DIGITALOCEAN_TOKEN")
+			}
+
+			mgr := fleet.NewManager(nil)
+			names, err := mgr.ManagedNames()
+			if err != nil {
+				return fmt.Errorf("reading managed names: %w", err)
+			}
+			if len(names) == 0 {
+				fmt.Println("No managed droplets recorded in state.")
+				return nil
+			}
+
+			var client *godo.Client
+			if token != "" {
+				client = godo.NewFromToken(token)
+			}
+
+			fmt.Printf("%-25s %-10s %-15s\n", "NAME", "ID", "IP")
+			var toDelete []string
+			instMap, err := mgr.ManagedInstances()
+			if err != nil {
+				return fmt.Errorf("reading managed instances: %w", err)
+			}
+			for name, id := range instMap {
+				ip := ""
+				if client != nil {
+					c := fleet.NewManager(client)
+					ip, _ = c.InstanceIP(context.Background(), name)
+				}
+				fmt.Printf("%-25s %-10d %-15s\n", name, id, ip)
+				toDelete = append(toDelete, name)
+			}
+
+			if destroy {
+				if simulate {
+					fmt.Printf("SIMULATE: would delete %d managed droplets\n", len(toDelete))
+					return nil
+				}
+				if token == "" {
+					return fmt.Errorf("no DigitalOcean token provided; set --token or DIGITALOCEAN_TOKEN to perform deletion")
+				}
+				if !force {
+					fmt.Printf("About to delete %d droplets. Type 'yes' to confirm: ", len(toDelete))
+					var resp string
+					fmt.Scanln(&resp)
+					if strings.ToLower(strings.TrimSpace(resp)) != "yes" {
+						fmt.Println("aborted")
+						return nil
+					}
+				}
+				client := godo.NewFromToken(token)
+				fm := fleet.NewManager(client)
+				ctx := context.Background()
+				if err := fm.DestroyWorkers(ctx, toDelete); err != nil {
+					return fmt.Errorf("destroy workers: %w", err)
+				}
+				if err := fm.RemoveManaged(toDelete); err != nil {
+					fmt.Printf("warning: failed to update state: %v\n", err)
+				}
+				fmt.Println("deleted specified droplets")
+			}
+
+			return nil
+		},
+	}
+	fleetList.Flags().String("token", "", "DigitalOcean API token (overrides DIGITALOCEAN_TOKEN env)")
+	fleetList.Flags().Bool("destroy", false, "destroy managed droplets listed")
+	fleetList.Flags().Bool("simulate", true, "simulate destructive actions (default true)")
+	fleetList.Flags().Bool("force", false, "skip confirmation when destroying")
+	fleetCmd.AddCommand(fleetList)
 
 	// master and scan (stubs)
 	masterStart := &cobra.Command{Use: "master-start", Run: func(cmd *cobra.Command, args []string) { fmt.Println("master start (stub)") }}

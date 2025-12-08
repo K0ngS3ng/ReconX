@@ -370,3 +370,17 @@ func (m *Manager) ManagedNames() ([]string, error) {
 	}
 	return names, nil
 }
+
+// ManagedInstances returns the map of name->id for droplets recorded in the state file.
+func (m *Manager) ManagedInstances() (map[string]int, error) {
+	st, err := m.loadState()
+	if err != nil {
+		return nil, err
+	}
+	// return a copy to avoid external mutation
+	out := make(map[string]int, len(st.Instances))
+	for k, v := range st.Instances {
+		out[k] = v
+	}
+	return out, nil
+}

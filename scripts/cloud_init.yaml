@@ -1,11 +1,91 @@
 #cloud-config
 package_update: true
+
 packages:
   - curl
   - git
   - unzip
+  - build-essential
+  - ca-certificates
+  - make
+  - gcc
+
+write_files:
+  - path: /root/worker_setup.sh
+    owner: root:root
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+
+      LOG=/root/worker_setup.log
+      exec > >(tee -a "$LOG") 2>&1
+
+      echo "[reconx] starting worker bootstrap"
+
+      ############################################################
+      # Remove any Go Ubuntu may have installed automatically
+      ############################################################
+      apt-get remove -y golang-go golang-1.18-go golang-1.18-src golang-src || true
+      rm -rf /usr/bin/go /usr/lib/go /usr/local/go
+
+      ############################################################
+      # Install Go 1.25.5
+      ############################################################
+      GO_VERSION="1.25.5"
+      echo "[reconx] installing Go $GO_VERSION"
+      curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go.tar.gz
+      tar -C /usr/local -xzf /tmp/go.tar.gz
+      rm -f /tmp/go.tar.gz
+
+      ############################################################
+      # Configure Go environment + FIX cloud-init missing HOME/GOCACHE issue
+      ############################################################
+      export GOROOT=/usr/local/go
+      export GOPATH=/root/go
+      export HOME=/root
+      export PATH=$GOROOT/bin:$GOPATH/bin:$PATH
+
+      # Required for Go builds in cloud-init (avoids GOCACHE error)
+      export XDG_CACHE_HOME=/root/.cache
+      export GOCACHE=/root/.cache/go-build
+      mkdir -p /root/.cache/go-build
+      mkdir -p "$GOPATH/bin"
+
+      # Persist Go variables
+      echo 'export GOROOT=/usr/local/go' >> /root/.bash_profile
+      echo 'export GOPATH=/root/go' >> /root/.bash_profile
+      echo 'export PATH=/usr/local/go/bin:$GOPATH/bin:$PATH' >> /root/.bash_profile
+      source ~/.bash_profile
+
+      # for all user
+      echo 'export GOROOT=/usr/local/go' >> /root/.bashrc
+      echo 'export GOPATH=/root/go' >> /root/.bashrc
+      echo 'export PATH=/usr/local/go/bin:$GOPATH/bin:$PATH' >> /root/.bashrc
+      source ~/.bash_profile
+
+
+      ############################################################
+      # Install massdns
+      ############################################################
+      echo "[reconx] installing massdns"
+      rm -rf /tmp/massdns || true
+      git clone https://github.com/blechschmidt/massdns.git /tmp/massdns
+      (cd /tmp/massdns && make)
+      install -m 0755 /tmp/massdns/bin/massdns /usr/local/bin/massdns
+
+      ############################################################
+      # Install puredns (correct fork) + subfinder
+      ############################################################
+      echo "[reconx] installing puredns + subfinder"
+      echo "[ReconX] Installing puredns"
+      go install github.com/d3mondev/puredns/v2@latest
+      echo "[ReconX] Installing subfinder"
+      go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
+      echo "[reconx] installing reconx completed"
+
+      echo "[reconx] bootstrap complete"
 
 runcmd:
-  - [ sh, -c, '/usr/bin/bash /root/worker_setup.sh' ]
-
-# TODO: add user-data to fetch and run the worker installer
+  - sleep 2
+  - /bin/bash /root/worker_setup.sh

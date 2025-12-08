@@ -43,7 +43,7 @@ func (h *Hub) Remove(c *websocket.Conn) {
 }
 
 // RegisterRoutes mounts dashboard UI and websocket endpoints onto the router.
-func RegisterRoutes(r *gin.Engine) {
+func RegisterRoutes(r *gin.Engine) *Hub {
 	tmpl := template.Must(template.ParseFiles("dashboard/frontend/index.html"))
 	hub := NewHub()
 
@@ -74,4 +74,6 @@ func RegisterRoutes(r *gin.Engine) {
 			hub.Broadcast(msg)
 		}
 	})
+
+	return hub
 }
